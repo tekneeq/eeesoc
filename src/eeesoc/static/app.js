@@ -3971,8 +3971,12 @@
           `<g class="tl-var"><title>${escapeHtml(varTitle)}</title><line x1="${x}" y1="${y1}" x2="${x}" y2="${y2}"/><circle cx="${x}" cy="${cy}" r="4"/><path d="M ${(cx - 2.4).toFixed(1)} ${(cy - 2.4).toFixed(1)} L ${(cx + 2.4).toFixed(1)} ${(cy + 2.4).toFixed(1)} M ${(cx + 2.4).toFixed(1)} ${(cy - 2.4).toFixed(1)} L ${(cx - 2.4).toFixed(1)} ${(cy + 2.4).toFixed(1)}"/><text x="${x}" y="${labelY}" class="tl-var-label" text-anchor="middle">VAR</text></g>`
         );
       } else if (ev.kind === "shot_on") {
+        const grade = shotSaveGrade(ev);
+        const where = ev.where ? ` · ${ev.where}` : "";
+        const who = ev.keeper ? ` · ${ev.keeper}` : "";
+        const sotTitle = `${ev.clock || ev.minute + "'"} ${grade === "good" ? "good save" : "routine save"}${xgBit}${where}${who}${playerBit} — ${ev.text || ""}`;
         marks.push(
-          `<g class="tl-sot"><title>${escapeHtml(title)}</title><circle cx="${x}" cy="${laneY("shot_on")}" r="3"/></g>`
+          `<g class="tl-sot tl-save-${grade}"><title>${escapeHtml(sotTitle)}</title><circle cx="${x}" cy="${laneY("shot_on")}" r="${grade === "good" ? 4.2 : 3}"/></g>`
         );
       } else if (ev.kind === "blocked") {
         const y = laneY("blocked");
@@ -4029,7 +4033,68 @@
     return parts.join(" ");
   }
 
+  // A kept shot on target. Good once the chance is worth this much xG; under it, routine.
+  const GOOD_SAVE_XG = 0.15;
+
+  function shotSaveGrade(ev) {
+    if (!ev || ev.kind !== "shot_on") return "";
+    if (ev.save === "good" || ev.save === "routine") return ev.save;
+    const xg = Number(ev.xg);
+    return Number.isFinite(xg) && xg >= GOOD_SAVE_XG ? "good" : "routine";
+  }
+
+  function sotReadHtml(tl) {
+    const shots = (tl?.events || []).filter((e) => e.kind === "shot_on");
+    if (!shots.length) return "";
+    const sides = {
+      home: { good: 0, routine: 0, xg: 0, keeper: "" },
+      away: { good: 0, routine: 0, xg: 0, keeper: "" },
+    };
+    for (const ev of shots) {
+      const faced = ev.team === "home" ? "away" : "home";
+      const grade = shotSaveGrade(ev);
+      if (!sides[faced] || (grade !== "good" && grade !== "routine")) continue;
+      sides[faced][grade] += 1;
+      sides[faced].xg += Number(ev.xg) || 0;
+      if (ev.keeper && !sides[faced].keeper) sides[faced].keeper = ev.keeper;
+    }
+    const bit = (side) => {
+      const row = sides[side];
+      if (!row.good && !row.routine) return "";
+      const club = shortName(side === "away" ? tl.away || "Away" : tl.home || "Home");
+      const who = row.keeper || `${club} keeper`;
+      const parts = [];
+      if (row.good) parts.push(`${row.good} good`);
+      if (row.routine) parts.push(`${row.routine} routine`);
+      return `${who} ${parts.join(" · ")} · ${row.xg.toFixed(2)} xG kept out`;
+    };
+    const line = [bit("home"), bit("away")].filter(Boolean).join(" · ");
+    if (!line) return "";
+    const title = `Shots on target the keeper held. A good save stopped a chance worth ${GOOD_SAVE_XG.toFixed(2)} xG or more; a routine save is under that. xG kept out is the sum of those saved chances. Goals are not saves.`;
+    return `<p class="mc-sot-read" title="${escapeHtml(title)}"><span class="mc-sot-kicker">saves</span> ${escapeHtml(line)}</p>`;
+  }
+
   const XG_PEN_OUTCOME = { scored: "IN", saved: "SAVE", missed: "MISS", no_penalty: "NO" };
+
+  function xgRedMarks(tl, xAt, yTop, y0, nowM, W) {
+    const cards = tl.red_cards || [];
+    if (!cards.length) return "";
+    const marks = [];
+    for (const c of cards) {
+      if (c.minute == null || Number(c.minute) > nowM + 0.02) continue;
+      const team = c.team === "away" ? "away" : "home";
+      const x = xAt(c.minute).toFixed(1);
+      const nearEnd = Number(x) > W - 40;
+      const labelX = (Number(x) + (nearEnd ? -3 : 3)).toFixed(1);
+      const why = c.second_yellow ? "second yellow" : "red card";
+      const who = c.player ? ` · ${c.player}` : "";
+      const title = `${c.clock || c.minute + "'"} ${why}${who}${c.text ? " — " + c.text : ""}`;
+      marks.push(
+        `<g class="xg-red ${team}"><title>${escapeHtml(title)}</title><line x1="${x}" y1="${yTop}" x2="${x}" y2="${y0}"/><text x="${labelX}" y="22" class="xg-red-label" text-anchor="${nearEnd ? "end" : "start"}">RED</text></g>`
+      );
+    }
+    return marks.join("");
+  }
 
   function xgPenaltyMarks(tl, xAt, yTop, y0, nowM, W) {
     const pens = tl.penalties || [];
@@ -4085,7 +4150,7 @@
       <text x="${tx}" y="${H - 4}" class="tl-label" text-anchor="middle">${t}'</text>`;
       })
       .join("");
-    return `<svg class="mc-xg-svg" viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="Expected goals versus game time, with penalty given or VAR check and the outcome" data-pad-l="${padL}" data-pad-r="${padR}" data-width="${W}" data-max="${maxM}">
+    const svg = `<svg class="mc-xg-svg" viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="Expected goals versus game time, with red cards, penalty given or VAR check, and the outcome" data-pad-l="${padL}" data-pad-r="${padR}" data-width="${W}" data-max="${maxM}">
       <text x="4" y="${Number(yTop) + 3}" class="tl-label">${yMax.toFixed(1)}</text>
       <text x="4" y="${Number(yMid) + 3}" class="tl-label">${(yMax / 2).toFixed(1)}</text>
       <text x="4" y="${Number(y0) + 3}" class="tl-label">0</text>
@@ -4093,6 +4158,7 @@
       <line x1="${padL}" y1="${yMid}" x2="${W - padR}" y2="${yMid}" class="tl-grid"/>
       <line x1="${padL}" y1="${y0}" x2="${W - padR}" y2="${y0}" class="tl-axis"/>
       ${tickMarks}
+      ${xgRedMarks(tl, xAt, yTop, y0, now, W)}
       ${xgPenaltyMarks(tl, xAt, yTop, y0, now, W)}
       <line x1="${nowX}" y1="${padT}" x2="${nowX}" y2="${y0}" class="tl-now"/>
       ${homePath ? `<path d="${homePath}" class="xg-home" fill="none"/>` : ""}
@@ -4101,6 +4167,7 @@
       <text x="${W - padR}" y="${H - 4}" class="tl-label" text-anchor="end">${maxM}'</text>
       <text x="${W - padR}" y="11" class="tl-xg-total" text-anchor="end">xG <tspan class="tl-xg-h">${Number(xg.home_total || 0).toFixed(2)}</tspan>–<tspan class="tl-xg-a">${Number(xg.away_total || 0).toFixed(2)}</tspan></text>
     </svg>`;
+    return svg + sotReadHtml(tl);
   }
 
   function endToEndGap(minutes) {

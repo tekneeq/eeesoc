@@ -231,6 +231,7 @@ def test_archived_timeline_keeps_penalty_marks_for_the_xg_chart():
     assert archive_timeline(tl, {"league_chiclet": "EPL", "start": "2026-09-01T14:00Z"})
     out = archived_timeline("eng.1", "pen1")
     assert out["penalties"] == pens
+    assert out["red_cards"] == []
 
 
 def test_archive_timeline_endpoint_serves_the_stored_game():
