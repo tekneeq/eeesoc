@@ -32,20 +32,19 @@ _FT_RE = re.compile(
 )
 
 # Major leagues shown as chiclets (slug → short label).
+# A competition stays here only when ESPN's play feed includes shots.
+# Goals, cards, and substitutions alone are not enough. Missing xG is fine.
 LEAGUES: list[tuple[str, str]] = [
     ("eng.1", "EPL"),
     ("esp.1", "La Liga"),
     ("esp.copa_del_rey", "Copa"),
     ("ita.1", "Serie A"),
     ("ger.1", "Bundesliga"),
-    ("ger.dfb_pokal", "Pokal"),
     ("fra.1", "Ligue 1"),
     ("uefa.champions", "UCL"),
     ("uefa.europa", "UEL"),
     ("uefa.europa.conf", "UECL"),
     ("uefa.wchampions", "UWCL"),
-    ("fifa.wworldq.uefa", "WWCQ"),
-    ("fifa.wwcq.ply", "WWC PO"),
     ("afc.champions", "ACL"),
     ("uefa.nations", "Nations"),
     ("eng.2", "Championship"),
@@ -57,10 +56,7 @@ LEAGUES: list[tuple[str, str]] = [
     ("fifa.friendly", "Friendly"),
     ("ned.1", "Eredivisie"),
     ("por.1", "Primeira"),
-    ("sco.1", "SPL"),
-    ("tur.1", "Super Lig"),
     ("bra.1", "Brasileirão"),
-    ("uru.1", "Liga URU"),
     ("col.1", "Liga COL"),
 ]
 
