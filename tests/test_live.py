@@ -124,16 +124,11 @@ def test_leagues_include_womens_champions_league():
     assert slugs.index("uefa.europa") < slugs.index("uefa.wchampions") < slugs.index("uefa.nations")
 
 
-def test_leagues_include_womens_world_cup_qualifying():
-    from eeesoc.digest import DIGEST_LEAGUES
-
-    assert ("fifa.wworldq.uefa", "WWCQ") in LEAGUES
-    assert ("fifa.wwcq.ply", "WWC PO") in LEAGUES
-    slugs = [slug for slug, _ in LEAGUES]
-    assert slugs.index("uefa.wchampions") < slugs.index("fifa.wworldq.uefa") < slugs.index("fifa.wwcq.ply") < slugs.index("afc.champions")
-    digest = {slug for slug, _ in DIGEST_LEAGUES}
-    assert "fifa.wworldq.uefa" not in digest
-    assert "fifa.wwcq.ply" not in digest
+def test_leagues_omit_womens_world_cup_qualifying():
+    # Goals, cards, and subs only. No shots.
+    slugs = {slug for slug, _ in LEAGUES}
+    assert "fifa.wworldq.uefa" not in slugs
+    assert "fifa.wwcq.ply" not in slugs
 
 
 def _wwcq_scoreboard(start: str) -> dict:
@@ -663,16 +658,15 @@ def test_leagues_omit_liga_argentina():
     assert "arg.1" not in {slug for slug, _ in LEAGUES}
 
 
-def test_leagues_include_uruguay_primera():
-    assert ("uru.1", "Liga URU") in LEAGUES
-    slugs = [slug for slug, _ in LEAGUES]
-    assert slugs.index("bra.1") < slugs.index("uru.1")
+def test_leagues_omit_uruguay_primera():
+    # Goals, cards, and subs only. No shots.
+    assert "uru.1" not in {slug for slug, _ in LEAGUES}
 
 
 def test_leagues_include_colombian_primera():
     assert ("col.1", "Liga COL") in LEAGUES
     slugs = [slug for slug, _ in LEAGUES]
-    assert slugs.index("uru.1") < slugs.index("col.1")
+    assert slugs.index("bra.1") < slugs.index("col.1")
 
 
 def test_leagues_omit_saudi_pro_league():
@@ -999,13 +993,9 @@ def test_fetch_live_board_includes_copa_del_rey():
     assert board["leagues"][0]["matches"][0]["away"] == "Levante"
 
 
-def test_leagues_include_dfb_pokal():
-    from eeesoc.digest import DIGEST_LEAGUES
-
-    assert ("ger.dfb_pokal", "Pokal") in LEAGUES
-    slugs = [slug for slug, _ in LEAGUES]
-    assert slugs.index("ger.1") < slugs.index("ger.dfb_pokal") < slugs.index("fra.1")
-    assert "ger.dfb_pokal" not in {slug for slug, _ in DIGEST_LEAGUES}
+def test_leagues_omit_dfb_pokal():
+    # Goals, cards, and subs only. No shots.
+    assert "ger.dfb_pokal" not in {slug for slug, _ in LEAGUES}
 
 
 def _pokal_scoreboard(start: str) -> dict:
@@ -1084,10 +1074,14 @@ def test_fetch_live_board_includes_dfb_pokal():
     assert board["leagues"][0]["matches"][0]["away"] == "FC Cologne"
 
 
-def test_leagues_include_turkish_super_lig():
-    assert ("tur.1", "Super Lig") in LEAGUES
-    slugs = [slug for slug, _ in LEAGUES]
-    assert slugs.index("sco.1") < slugs.index("tur.1") < slugs.index("bra.1")
+def test_leagues_omit_turkish_super_lig():
+    # Goals, cards, and subs only. No shots.
+    assert "tur.1" not in {slug for slug, _ in LEAGUES}
+
+
+def test_leagues_omit_scottish_premiership():
+    # Goals, cards, and subs only. No shots.
+    assert "sco.1" not in {slug for slug, _ in LEAGUES}
 
 
 def _super_lig_scoreboard(start: str) -> dict:
