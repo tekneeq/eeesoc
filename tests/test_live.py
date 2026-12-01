@@ -124,6 +124,146 @@ def test_leagues_include_womens_champions_league():
     assert slugs.index("uefa.europa") < slugs.index("uefa.wchampions") < slugs.index("uefa.nations")
 
 
+def test_leagues_include_womens_world_cup_qualifying():
+    from eeesoc.digest import DIGEST_LEAGUES
+
+    assert ("fifa.wworldq.uefa", "WWCQ") in LEAGUES
+    assert ("fifa.wwcq.ply", "WWC PO") in LEAGUES
+    slugs = [slug for slug, _ in LEAGUES]
+    assert slugs.index("uefa.wchampions") < slugs.index("fifa.wworldq.uefa") < slugs.index("fifa.wwcq.ply") < slugs.index("afc.champions")
+    digest = {slug for slug, _ in DIGEST_LEAGUES}
+    assert "fifa.wworldq.uefa" not in digest
+    assert "fifa.wwcq.ply" not in digest
+
+
+def _wwcq_scoreboard(start: str) -> dict:
+    return {
+        "leagues": [{"name": "FIFA Women's World Cup Qualifying - UEFA", "slug": "fifa.wworldq.uefa"}],
+        "events": [
+            {
+                "id": "401916370",
+                "date": start,
+                "competitions": [
+                    {
+                        "status": {
+                            "displayClock": "68'",
+                            "type": {
+                                "state": "in",
+                                "detail": "2nd Half",
+                                "shortDetail": "68'",
+                            },
+                        },
+                        "competitors": [
+                            {
+                                "homeAway": "home",
+                                "score": "1",
+                                "team": {"id": "20921", "displayName": "Slovenia"},
+                            },
+                            {
+                                "homeAway": "away",
+                                "score": "3",
+                                "team": {"id": "7151", "displayName": "Netherlands"},
+                            },
+                        ],
+                    }
+                ],
+            }
+        ],
+    }
+
+
+def test_parse_womens_world_cup_qualifying_scoreboard():
+    start = (datetime.now(timezone.utc) - timedelta(minutes=68)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    matches = parse_scoreboard(_wwcq_scoreboard(start), "fifa.wworldq.uefa", "WWCQ")
+    assert len(matches) == 1
+    match = matches[0]
+    assert match.league_slug == "fifa.wworldq.uefa"
+    assert match.league_chiclet == "WWCQ"
+    assert match.league_name == "FIFA Women's World Cup Qualifying - UEFA"
+    assert match.home == "Slovenia"
+    assert match.home_id == "20921"
+    assert match.away == "Netherlands"
+    assert match.away_id == "7151"
+    assert match.home_score == 1
+    assert match.away_score == 3
+    assert match.state == "in"
+    assert match.clock == "68'"
+
+
+def test_fetch_live_board_includes_womens_world_cup_qualifying():
+    clear_live_cache()
+    start = (datetime.now(timezone.utc) - timedelta(minutes=68)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    def fake_fetch(url: str):
+        if "fifa.wworldq.uefa" in url:
+            return _wwcq_scoreboard(start)
+        return {"events": []}
+
+    board = fetch_live_board(
+        live_only=False,
+        leagues=[("fifa.wworldq.uefa", "WWCQ")],
+        fetcher=fake_fetch,
+        use_cache=False,
+    )
+    assert board["chiclets"][0]["slug"] == "fifa.wworldq.uefa"
+    assert board["chiclets"][0]["label"] == "WWCQ"
+    assert board["chiclets"][0]["live_count"] == 1
+    assert board["leagues"][0]["chiclet"] == "WWCQ"
+    assert board["leagues"][0]["name"] == "FIFA Women's World Cup Qualifying - UEFA"
+    assert board["leagues"][0]["matches"][0]["home"] == "Slovenia"
+    assert board["leagues"][0]["matches"][0]["away"] == "Netherlands"
+
+
+def _wwc_playoff_scoreboard(start: str) -> dict:
+    return {
+        "leagues": [{"name": "FIFA Women's World Cup Qualifying - Playoff Tournament", "slug": "fifa.wwcq.ply"}],
+        "events": [
+            {
+                "id": "401932298",
+                "date": start,
+                "competitions": [
+                    {
+                        "status": {
+                            "displayClock": "HT",
+                            "type": {
+                                "state": "in",
+                                "detail": "Halftime",
+                                "shortDetail": "HT",
+                            },
+                        },
+                        "competitors": [
+                            {
+                                "homeAway": "home",
+                                "score": "0",
+                                "team": {"id": "20908", "displayName": "Uzbekistan"},
+                            },
+                            {
+                                "homeAway": "away",
+                                "score": "3",
+                                "team": {"id": "2757", "displayName": "Ghana"},
+                            },
+                        ],
+                    }
+                ],
+            }
+        ],
+    }
+
+
+def test_parse_womens_world_cup_playoff_scoreboard():
+    start = (datetime.now(timezone.utc) - timedelta(minutes=50)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    matches = parse_scoreboard(_wwc_playoff_scoreboard(start), "fifa.wwcq.ply", "WWC PO")
+    assert len(matches) == 1
+    match = matches[0]
+    assert match.league_slug == "fifa.wwcq.ply"
+    assert match.league_chiclet == "WWC PO"
+    assert match.league_name == "FIFA Women's World Cup Qualifying - Playoff Tournament"
+    assert match.home == "Uzbekistan"
+    assert match.away == "Ghana"
+    assert match.away_score == 3
+    assert match.state == "in"
+
+
 def test_leagues_include_conference_league():
     assert ("uefa.europa.conf", "UECL") in LEAGUES
     slugs = [slug for slug, _ in LEAGUES]
