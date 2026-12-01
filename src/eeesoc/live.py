@@ -43,6 +43,8 @@ LEAGUES: list[tuple[str, str]] = [
     ("uefa.europa", "UEL"),
     ("uefa.europa.conf", "UECL"),
     ("uefa.wchampions", "UWCL"),
+    ("fifa.wworldq.uefa", "WWCQ"),
+    ("fifa.wwcq.ply", "WWC PO"),
     ("afc.champions", "ACL"),
     ("uefa.nations", "Nations"),
     ("eng.2", "Championship"),
