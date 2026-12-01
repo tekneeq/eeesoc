@@ -912,6 +912,93 @@ def test_fetch_live_board_includes_saudi_pro_league():
     assert board["leagues"][0]["matches"][0]["away"] == "Al Riyadh"
 
 
+def test_leagues_include_copa_del_rey():
+    from eeesoc.digest import DIGEST_LEAGUES
+
+    assert ("esp.copa_del_rey", "Copa") in LEAGUES
+    slugs = [slug for slug, _ in LEAGUES]
+    assert slugs.index("esp.1") < slugs.index("esp.copa_del_rey") < slugs.index("ita.1")
+    assert "esp.copa_del_rey" not in {slug for slug, _ in DIGEST_LEAGUES}
+
+
+def _copa_scoreboard(start: str) -> dict:
+    return {
+        "leagues": [{"name": "Spanish Copa del Rey", "slug": "esp.copa_del_rey"}],
+        "events": [
+            {
+                "id": "401936411",
+                "date": start,
+                "competitions": [
+                    {
+                        "status": {
+                            "displayClock": "70'",
+                            "type": {
+                                "state": "in",
+                                "detail": "2nd Half",
+                                "shortDetail": "70'",
+                            },
+                        },
+                        "competitors": [
+                            {
+                                "homeAway": "home",
+                                "score": "1",
+                                "team": {"id": "9449", "displayName": "Antequera CF"},
+                            },
+                            {
+                                "homeAway": "away",
+                                "score": "0",
+                                "team": {"id": "1538", "displayName": "Levante"},
+                            },
+                        ],
+                    }
+                ],
+            }
+        ],
+    }
+
+
+def test_parse_copa_del_rey_scoreboard():
+    start = (datetime.now(timezone.utc) - timedelta(minutes=70)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    matches = parse_scoreboard(_copa_scoreboard(start), "esp.copa_del_rey", "Copa")
+    assert len(matches) == 1
+    match = matches[0]
+    assert match.league_slug == "esp.copa_del_rey"
+    assert match.league_chiclet == "Copa"
+    assert match.league_name == "Spanish Copa del Rey"
+    assert match.home == "Antequera CF"
+    assert match.home_id == "9449"
+    assert match.away == "Levante"
+    assert match.away_id == "1538"
+    assert match.home_score == 1
+    assert match.away_score == 0
+    assert match.state == "in"
+    assert match.clock == "70'"
+
+
+def test_fetch_live_board_includes_copa_del_rey():
+    clear_live_cache()
+    start = (datetime.now(timezone.utc) - timedelta(minutes=70)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    def fake_fetch(url: str):
+        if "esp.copa_del_rey" in url:
+            return _copa_scoreboard(start)
+        return {"events": []}
+
+    board = fetch_live_board(
+        live_only=False,
+        leagues=[("esp.copa_del_rey", "Copa")],
+        fetcher=fake_fetch,
+        use_cache=False,
+    )
+    assert board["chiclets"][0]["slug"] == "esp.copa_del_rey"
+    assert board["chiclets"][0]["label"] == "Copa"
+    assert board["chiclets"][0]["live_count"] == 1
+    assert board["leagues"][0]["chiclet"] == "Copa"
+    assert board["leagues"][0]["name"] == "Spanish Copa del Rey"
+    assert board["leagues"][0]["matches"][0]["home"] == "Antequera CF"
+    assert board["leagues"][0]["matches"][0]["away"] == "Levante"
+
+
 def test_leagues_include_dfb_pokal():
     from eeesoc.digest import DIGEST_LEAGUES
 

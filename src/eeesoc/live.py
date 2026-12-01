@@ -35,6 +35,7 @@ _FT_RE = re.compile(
 LEAGUES: list[tuple[str, str]] = [
     ("eng.1", "EPL"),
     ("esp.1", "La Liga"),
+    ("esp.copa_del_rey", "Copa"),
     ("ita.1", "Serie A"),
     ("ger.1", "Bundesliga"),
     ("ger.dfb_pokal", "Pokal"),
