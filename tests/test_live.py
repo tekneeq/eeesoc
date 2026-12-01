@@ -3298,7 +3298,117 @@ def test_bulletin_lists_red_cards():
         ("34'", "Willian José", "away", False),
         ("71'", "Beta", "home", True),
     ]
+    assert tl["red_cards"] == [
+        {"minute": 34, "clock": "34'", "team": "away", "player": "Willian José", "second_yellow": False, "text": "Willian José Red Card"},
+        {"minute": 71, "clock": "71'", "team": "home", "player": "Beta", "second_yellow": True, "text": "Beta Second Yellow Card"},
+    ]
     assert "red" not in [e["kind"] for e in tl["events"]]
+
+
+def test_shot_on_target_grades_a_good_save_against_a_routine_one():
+    from eeesoc.live import GOOD_SAVE_XG, build_event_timeline, clear_timeline_cache, save_grade
+
+    assert GOOD_SAVE_XG == 0.15
+    assert save_grade(0.203) == "good"
+    assert save_grade(0.15) == "good"
+    assert save_grade(0.149) == "routine"
+    assert save_grade(None) == "routine"
+
+    clear_timeline_cache()
+    plays = {
+        "pageCount": 1,
+        "items": [
+            {
+                "type": {"type": "shot-on-target"},
+                "shortText": "Bruno Damiani Shot On Target",
+                "text": "Attempt saved. Bruno Damiani (Philadelphia Union) left footed shot from the left side of the six yard box is saved in the centre of the goal by Matt Turner (New England Revolution).",
+                "clock": {"displayValue": "46'"},
+                "expectedGoals": 0.203,
+                "team": {"$ref": ".../teams/1"},
+            },
+            {
+                "type": {"type": "shot-on-target"},
+                "shortText": "Cavan Sullivan Shot On Target",
+                "text": "Attempt saved. Cavan Sullivan (Philadelphia Union) left footed shot from outside the box is saved in the bottom left corner by Matt Turner (New England Revolution).",
+                "clock": {"displayValue": "60'"},
+                "expectedGoals": 0.017,
+                "team": {"$ref": ".../teams/1"},
+            },
+            {
+                "type": {"type": "goal"},
+                "scoringPlay": True,
+                "text": "Goal! Home 1, Away 0.",
+                "clock": {"displayValue": "86'"},
+                "expectedGoals": 0.79,
+                "team": {"$ref": ".../teams/1"},
+            },
+        ],
+    }
+    tl = build_event_timeline(
+        "usa.1",
+        "saves",
+        home="Philadelphia Union",
+        away="New England Revolution",
+        home_id="1",
+        away_id="2",
+        clock="FT",
+        fetcher=lambda url: plays,
+        use_cache=False,
+    )
+    saved = [e for e in tl["events"] if e["kind"] == "shot_on"]
+    assert [(e["clock"], e["save"], e["keeper"], e["where"], e["xg"]) for e in saved] == [
+        ("46'", "good", "Matt Turner", "centre of the goal", 0.203),
+        ("60'", "routine", "Matt Turner", "bottom left corner", 0.017),
+    ]
+    assert [e["kind"] for e in tl["events"] if e["kind"] == "goal"] == ["goal"]
+
+
+def test_xg_chart_marks_a_red_card_and_reads_saves():
+    import os
+    import subprocess
+    import tempfile
+
+    js = Path("src/eeesoc/static/app.js").read_text(encoding="utf-8")
+    css = Path("src/eeesoc/static/app.css").read_text(encoding="utf-8")
+    assert ".xg-red line" in css and ".tl-save-good circle" in css and ".mc-sot-read" in css
+    assert "function xgRedMarks" in js and "function shotSaveGrade" in js and "function sotReadHtml" in js
+
+    script = (
+        "function shortName(name) { return String(name || '').split(' ').slice(-1)[0]; }\n"
+        "const state = {};\n"
+        + js[js.index("  function escapeHtml(s)") : js.index("  // Club-type tags and articles")]
+        + js[js.index("  function liveElapsedSeconds(tl)") : js.index("  function endToEndGap(minutes)")]
+        + r"""
+const tl = {
+  minute: 90, elapsed_seconds: 5400, frozen: true, max_minute: 90,
+  home: "Philadelphia Union", away: "New England Revolution",
+  xg: { home: [{minute:0,xg:0,cumulative:0},{minute:46,xg:0.203,cumulative:0.203}], away: [], home_total: 0.203, away_total: 0 },
+  red_cards: [{ minute: 34, clock: "34'", team: "away", player: "Willian José", second_yellow: false, text: "Willian José Red Card" }],
+  events: [
+    { minute: 46, kind: "shot_on", team: "home", xg: 0.203, save: "good", keeper: "Matt Turner", where: "centre of the goal", clock: "46'", text: "saved" },
+    { minute: 60, kind: "shot_on", team: "home", xg: 0.017, save: "routine", keeper: "Matt Turner", where: "bottom left corner", clock: "60'", text: "saved" },
+  ],
+};
+const chart = xgSvg(tl);
+if (!chart.includes('class="xg-red away"')) process.exit(2);
+if (!chart.includes(">RED</text>")) process.exit(3);
+if (!chart.includes("Willian José")) process.exit(4);
+if (!chart.includes("Matt Turner 1 good · 1 routine · 0.22 xG kept out")) process.exit(5);
+const strip = timelineSvg(tl);
+if (!strip.includes('class="tl-sot tl-save-good"')) process.exit(6);
+if (!strip.includes('class="tl-sot tl-save-routine"')) process.exit(7);
+if (!strip.includes("good save")) process.exit(8);
+if (!strip.includes("routine save")) process.exit(9);
+"""
+    )
+    with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as fh:
+        fh.write(script)
+        name = fh.name
+    try:
+        proc = subprocess.run(["node", name], capture_output=True, text=True, env={**os.environ, "TZ": "UTC"})
+    finally:
+        os.unlink(name)
+    assert proc.returncode == 0, proc.stderr or proc.stdout
 
 
 def test_goal_ruled_out_by_var_marks_the_strip_without_counting():

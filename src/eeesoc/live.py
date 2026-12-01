@@ -653,6 +653,32 @@ def _player_name_from_card(play: dict[str, Any]) -> str | None:
     return None
 
 
+# A shot on target the keeper held. At or above this xG it is a good save;
+# under it, a routine one. ESPN's pre-shot xG, not a post-shot model.
+GOOD_SAVE_XG = 0.15
+
+_SAVED_BY_RE = re.compile(
+    r"saved(?:\s+in\s+the\s+(?P<where>.+?))?\s+by\s+(?P<name>[^(.]+?)\s*\(",
+    re.I,
+)
+
+
+def save_grade(xg: float | None) -> str:
+    """``good`` when the saved chance is worth ``GOOD_SAVE_XG`` or more, else ``routine``."""
+    if xg is not None and float(xg) >= GOOD_SAVE_XG:
+        return "good"
+    return "routine"
+
+
+def _save_detail(text: str) -> tuple[str | None, str | None]:
+    """Keeper name and where the ball was kept (``centre of the goal``, ``bottom left corner``)."""
+    matched = _SAVED_BY_RE.search(text or "")
+    if not matched:
+        return None, None
+    where = re.sub(r"\s+", " ", (matched.group("where") or "").strip()) or None
+    return _clean_player(matched.group("name")), where
+
+
 def _is_second_yellow(ptype: str, play: dict[str, Any] | None = None) -> bool:
     blob = (ptype or "").lower().replace("_", "-").replace(" ", "-")
     if "second-yellow" in blob or "yellow-red" in blob:
@@ -2887,7 +2913,10 @@ def build_event_timeline(
     Build a 0–90' event strip + cumulative xG series.
 
     Markers: shots, blocked, shots on target, goals, corners (home above / away below).
-    ``xg`` holds per-side cumulative expected-goals vs minute for the chart.
+    A shot on target carries ``save`` (``good`` at or above ``GOOD_SAVE_XG``, else
+    ``routine``), plus the keeper and where it was kept when the text says so.
+    ``red_cards`` is each sending-off for the xG chart. ``xg`` holds per-side
+    cumulative expected-goals vs minute for the chart.
     ``possession`` / ``duels`` are rolling last-15′ shares (home, away, 50%)
     of on-ball events and 1v1 contests, same window as pressure.
     ``intensity`` is end-to-end swings + ball travel over a rolling 5′ — how
@@ -2961,6 +2990,7 @@ def build_event_timeline(
     end_to_end_pts: list[tuple[float, float, float, str, str]] = []
     duel_pts: list[tuple[int, str]] = []
     bulletin: list[dict[str, Any]] = []
+    red_cards: list[dict[str, Any]] = []
 
     for play_index, play in enumerate(plays):
         ptype = _normalize_play_type(_play_type(play))
@@ -3048,19 +3078,30 @@ def build_event_timeline(
             )
         if _is_red_card(ptype, play) and pmin is not None and side in {"home", "away"}:
             player = _player_name_from_card(play)
+            second_yellow = _is_second_yellow(ptype, play)
+            card_text = str(play.get("shortText") or play.get("text") or "Red card")
+            card = {
+                "minute": pmin,
+                "clock": clock or f"{pmin}'",
+                "team": side,
+                "player": player,
+                "second_yellow": second_yellow,
+                "text": card_text,
+            }
+            red_cards.append(card)
             bulletin.append(
                 {
                     "minute": pmin,
                     "elapsed": elapsed,
-                    "clock": clock or f"{pmin}'",
+                    "clock": card["clock"],
                     "kind": "red",
                     "team": side,
                     "player": player,
                     "player_on": None,
                     "player_off": None,
                     "penalty": False,
-                    "second_yellow": _is_second_yellow(ptype, play),
-                    "text": str(play.get("shortText") or play.get("text") or "Red card"),
+                    "second_yellow": second_yellow,
+                    "text": card_text,
                 }
             )
 
@@ -3073,6 +3114,12 @@ def build_event_timeline(
         is_goal = kind in {"goal", "own_goal"}
         player = _player_name_from_goal(play, own=own) if is_goal else (_player_name_from_disallowed(play) if disallowed else None)
         tag = classify_goal(plays, play_index) if is_goal else None
+        save: dict[str, Any] = {}
+        if kind == "shot_on":
+            # shortText is just "Name Shot On Target"; the long text names the keeper and the corner.
+            long_text = str(play.get("text") or play.get("alternativeText") or text)
+            keeper, where = _save_detail(long_text)
+            save = {"save": save_grade(xg), "keeper": keeper, "where": where}
         events.append(
             {
                 "minute": pmin,
@@ -3084,6 +3131,7 @@ def build_event_timeline(
                 "xg": xg,
                 "player": player,
                 "period": period,
+                **save,
                 **({"category": tag["category"], "reason": tag["reason"]} if tag else {}),
             }
         )
@@ -3176,6 +3224,7 @@ def build_event_timeline(
         "penalties": penalties_from_plays(
             plays, home_id=home_id, away_id=away_id, home=home, away=away
         ),
+        "red_cards": red_cards,
         "xg": {
             "home": home_series,
             "away": away_series,

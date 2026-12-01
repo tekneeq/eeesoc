@@ -218,6 +218,9 @@ def record_from_timeline(tl: dict[str, Any], meta: dict[str, Any] | None = None)
             "clock": ev.get("clock"),
             "period": ev.get("period"),
             "text": ev.get("text"),
+            **({"save": ev["save"]} if ev.get("save") in {"good", "routine"} else {}),
+            **({"keeper": ev["keeper"]} if ev.get("keeper") else {}),
+            **({"where": ev["where"]} if ev.get("where") else {}),
             **({"category": ev["category"], "reason": ev.get("reason") or ""} if ev.get("category") else {}),
         }
         for ev in events
@@ -254,6 +257,7 @@ def record_from_timeline(tl: dict[str, Any], meta: dict[str, Any] | None = None)
         "goal_tags": int(tl.get("goal_tags") or GOAL_TAG_VERSION),
         "intensity": compact_intensity(tl.get("intensity") if isinstance(tl.get("intensity"), dict) else None),
         "penalties": list(tl.get("penalties") or []),
+        "red_cards": list(tl.get("red_cards") or []),
         **({"touch_counts": tl["touch_counts"]} if has_touch_counts(tl) else {}),
         "xg": {
             "home": list(xg.get("home") or []),
@@ -536,6 +540,11 @@ def _trim_record_for_client(rec: dict[str, Any]) -> dict[str, Any]:
                 for p in rec.get("penalties") or []
                 if int(p.get("minute") or 0) <= HALF_MINUTE
             ],
+            "red_cards": [
+                c
+                for c in rec.get("red_cards") or []
+                if int(c.get("minute") or 0) <= HALF_MINUTE
+            ],
             "xg": {
                 "home": home_series,
                 "away": away_series,
@@ -624,6 +633,7 @@ def archived_timeline(league_slug: str, event_id: str) -> dict[str, Any] | None:
         "events": events,
         "bulletin": bulletin,
         "penalties": list(rec.get("penalties") or []),
+        "red_cards": list(rec.get("red_cards") or []),
         "xg": {
             "home": home_series,
             "away": away_series,
