@@ -772,6 +772,91 @@ def test_fetch_live_board_includes_saudi_pro_league():
     assert board["leagues"][0]["matches"][0]["away"] == "Al Riyadh"
 
 
+def test_leagues_include_dfb_pokal():
+    from eeesoc.digest import DIGEST_LEAGUES
+
+    assert ("ger.dfb_pokal", "Pokal") in LEAGUES
+    slugs = [slug for slug, _ in LEAGUES]
+    assert slugs.index("ger.1") < slugs.index("ger.dfb_pokal") < slugs.index("fra.1")
+    assert "ger.dfb_pokal" not in {slug for slug, _ in DIGEST_LEAGUES}
+
+
+def _pokal_scoreboard(start: str) -> dict:
+    return {
+        "leagues": [{"name": "German Cup", "slug": "ger.dfb_pokal"}],
+        "events": [
+            {
+                "id": "401932919",
+                "date": start,
+                "competitions": [
+                    {
+                        "status": {
+                            "displayClock": "3'",
+                            "type": {
+                                "state": "in",
+                                "detail": "1st Half",
+                                "shortDetail": "3'",
+                            },
+                        },
+                        "competitors": [
+                            {
+                                "homeAway": "home",
+                                "score": "0",
+                                "team": {"id": "7884", "displayName": "Holstein Kiel"},
+                            },
+                            {
+                                "homeAway": "away",
+                                "score": "0",
+                                "team": {"id": "122", "displayName": "FC Cologne"},
+                            },
+                        ],
+                    }
+                ],
+            }
+        ],
+    }
+
+
+def test_parse_dfb_pokal_scoreboard():
+    start = (datetime.now(timezone.utc) - timedelta(minutes=3)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    matches = parse_scoreboard(_pokal_scoreboard(start), "ger.dfb_pokal", "Pokal")
+    assert len(matches) == 1
+    match = matches[0]
+    assert match.league_slug == "ger.dfb_pokal"
+    assert match.league_chiclet == "Pokal"
+    assert match.league_name == "German Cup"
+    assert match.home == "Holstein Kiel"
+    assert match.home_id == "7884"
+    assert match.away == "FC Cologne"
+    assert match.away_id == "122"
+    assert match.state == "in"
+    assert match.clock == "3'"
+
+
+def test_fetch_live_board_includes_dfb_pokal():
+    clear_live_cache()
+    start = (datetime.now(timezone.utc) - timedelta(minutes=3)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    def fake_fetch(url: str):
+        if "ger.dfb_pokal" in url:
+            return _pokal_scoreboard(start)
+        return {"events": []}
+
+    board = fetch_live_board(
+        live_only=False,
+        leagues=[("ger.dfb_pokal", "Pokal")],
+        fetcher=fake_fetch,
+        use_cache=False,
+    )
+    assert board["chiclets"][0]["slug"] == "ger.dfb_pokal"
+    assert board["chiclets"][0]["label"] == "Pokal"
+    assert board["chiclets"][0]["live_count"] == 1
+    assert board["leagues"][0]["chiclet"] == "Pokal"
+    assert board["leagues"][0]["name"] == "German Cup"
+    assert board["leagues"][0]["matches"][0]["home"] == "Holstein Kiel"
+    assert board["leagues"][0]["matches"][0]["away"] == "FC Cologne"
+
+
 def test_leagues_include_turkish_super_lig():
     assert ("tur.1", "Super Lig") in LEAGUES
     slugs = [slug for slug, _ in LEAGUES]

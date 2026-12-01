@@ -37,6 +37,7 @@ LEAGUES: list[tuple[str, str]] = [
     ("esp.1", "La Liga"),
     ("ita.1", "Serie A"),
     ("ger.1", "Bundesliga"),
+    ("ger.dfb_pokal", "Pokal"),
     ("fra.1", "Ligue 1"),
     ("uefa.champions", "UCL"),
     ("uefa.europa", "UEL"),
